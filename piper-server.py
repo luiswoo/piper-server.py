@@ -1,8 +1,11 @@
 #!/usr/bin/env python3  # или в ##!/home/username/.venvs/piper-env/bin/python если python в дистрибутиве оказался прогрессивнее, чем было нужно для piper
 import gc
+import re
 import sys
 import threading
 import wave
+import warnings
+warnings.filterwarnings("ignore", category=SyntaxWarning, message=r"invalid escape sequence")
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -11,16 +14,27 @@ try:
     from piper import PiperVoice
     from piper.config import SynthesisConfig
 except ImportError:
-    print("Ошибка: выполните 'pip install piper-tts'", file=sys.stderr)
+    print("Ошибка: установите piper-tts в окружение сервера", file=sys.stderr)
     sys.exit(1)
-# пути к модели MODEL_PATH = "/home/username/.local/share/piper-voices/ru/ru_RU-irina-medium.onnx" и её конфигу #CONFIG_PATH = "/home/username/.local/share/piper-voices/ru/ru_RU-irina-medium.onnx.json"
+
+# Нормализатор русского текста: числа, даты, сокращения → слова.
+# Инициализируется ОДИН раз при старте (словари грузятся в ОЗУ).
+# Если пакет не установлен — сервер продолжит работать без нормализации.
+try:
+    from ru_normalizr import Normalizer, NormalizeOptions
+    print("Инициализация ru-normalizr (загрузка словарей в ОЗУ)...")
+    normalizer = Normalizer(NormalizeOptions.tts())
+except Exception as e:
+    normalizer = None
+    print(f"⚠️ ru-normalizr недоступен ({e}); числа и сокращения будут читаться как есть.", file=sys.stderr)
+
 VOICES_DIR = Path.home() / ".local" / "share" / "piper-voices" / "ru"
 
 # ===== НАСТРОЙКИ РЕЧИ =====
 LENGTH_SCALE = 1.320      # Базовая скорость: < 1.0 быстрее, > 1.0 медленнее
 NOISE_SCALE = 0.567       # "Волнистость" голоса
 NOISE_W_SCALE = 0.8       # Вариативность ширины фонем
-VOLUME = 1.1              # Громкость
+VOLUME = 1.0              # Громкость
 SENTENCE_SILENCE = 0.3    # Пауза между предложениями, секунды
 
 # Глобальное состояние текущей модели и блокировка потоков
@@ -28,6 +42,17 @@ current_voice = None
 current_sample_rate = 22050
 current_voice_name = ""
 voice_lock = threading.Lock()
+
+
+def normalize_text(text: str) -> str:
+    """Нормализация текста. Пунктуация СОХРАНЯЕТСЯ — она нужна Piper
+    для интонации, пауз и разбивки на предложения."""
+    if normalizer is not None:
+        try:
+            text = normalizer.normalize(text)
+        except Exception as e:
+            print(f"⚠️ Нормализация не удалась, синтезирую как есть: {e}", file=sys.stderr)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def get_available_voices():
@@ -147,6 +172,9 @@ class TTSHandler(BaseHTTPRequestHandler):
         text = params.get("text", [""])[0]
         output = params.get("output", [""])[0]
 
+        if text:
+            text = normalize_text(text)
+
         if not text or not output:
             self.send_response(400)
             self.end_headers()
@@ -217,7 +245,6 @@ class TTSHandler(BaseHTTPRequestHandler):
                 self.wfile.write(error_msg.encode())
             except (BrokenPipeError, ConnectionResetError):
                 pass
-
 
 if __name__ == "__main__":
     available_voices = get_available_voices()
