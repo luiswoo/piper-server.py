@@ -10,11 +10,86 @@
 
 Файл сервера piper-server.py и скрипта piper-spd-wrapper.sh нужно поместить в домашний каталог и сделать исполняемыми как программа.
 
+## Установка окружения
+
+Сервер работает в отдельном виртуальном окружении Python.
+Проверено на Fedora с piper 1.8 (piper1-gpl); со старыми версиями piper
+скрипт несовместим по параметрам синтеза (noise_w_scale и т.п.).
+
+Зависимости: piper-tts (синтез) и ru-normalizr (нормализация русского
+текста: числа, даты, единицы, сокращения → слова). Без ru-normalizr
+сервер тоже запустится, но цифры и аббревиатуры будут читаться «как есть».
+
+### Вариант 1: uv (так собрано у автора)
+
+```bash
+uv venv ~/.venvs/piper-env
+uv pip install --python ~/.venvs/piper-env/bin/python piper-tts ru-normalizr
+```
+
+В uv-окружениях нет pip — это нормально: пакеты ставятся через
+`uv pip install --python <путь к python окружения>`.
+
+### Вариант 2: обычный venv
+
+```bash
+python3 -m venv ~/.venvs/piper-env
+~/.venvs/piper-env/bin/python -m pip install piper-tts ru-normalizr
+```
+
+### Запуск
+
+В первой строке piper-server.py укажите python из окружения:
+
+```
+#!/home/username/.venvs/piper-env/bin/python
+```
+
+Затем:
+
+```bash
+chmod +x ~/piper-server.py ~/piper-spd-wrapper.sh
+~/piper-server.py
+```
+
+Либо без правки shebang: `~/.venvs/piper-env/bin/python ~/piper-server.py`.
+Просто `python3 ~/piper-server.py` работает только если зависимости
+установлены в системный Python.
+
+Для обёртки piper-spd-wrapper.sh нужны curl и aplay:
+
+```bash
+sudo dnf install curl alsa-utils
+```
+
+### Проверка
+
+```bash
+# синтаксис и отступы:
+~/.venvs/piper-env/bin/python -m py_compile ~/piper-server.py
+
+# нормализация после запуска сервера:
+curl -s -G "http://127.0.0.1:5555/" \
+  --data-urlencode "text=В 1941 году 21 книга стоила 3,5 рубля." \
+  --data-urlencode "output=/tmp/test.wav"
+aplay /tmp/test.wav
+```
+
+### Голоса
+
+```bash
+mkdir -p ~/.local/share/piper-voices/ru
+```
+
+Каждый голос — строго пара файлов с одинаковым именем:
+`имя.onnx` + `имя.onnx.json`. Если конфиг отсутствует или назван иначе
+(например, просто `имя.json`), голос молча не попадёт в меню.
+
 В читалку repy https://github.com/newptcai/repy сервер подключается через скрипт обёртку piper-spd-wrapper.sh напрямую (Через Speech Dispatcher подключить не получилось -- почему то читаются только отдельные слова) через параметр в настройках "preferred_tts_engine": "/home/user_name/piper-spd-wrapper.sh"
 
 Стандартные русские голоса piper https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU (голоса denis, ruslan, dmiri на очень большого любителя)
 
-Кастомные русские голоса piper https://huggingface.co/rraaww/ru_piper/tree/main
+Кастомные русские голоса piper https://huggingface.co/rraaww/ru_piper/tree/main и https://piperhub.org/ru/
 
 Голоса piper из Скайрима https://www.nexusmods.com/skyrimspecialedition/mods/193747?tab=files
 Описание:
