@@ -1,4 +1,4 @@
-#!/usr/bin/env python3  # или в ##!/home/username/.venvs/piper-env/bin/python если python в дистрибутиве оказался прогрессивнее, чем было нужно для piper
+#!/usr/bin/env python3  # или в #!/home/username/.venvs/piper-env/bin/python если python в дистрибутиве оказался прогрессивнее, чем было нужно для piper
 import gc
 import re
 import sys
